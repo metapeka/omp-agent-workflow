@@ -421,6 +421,26 @@ describe("preflight quality gate", () => {
 		assert.equal(report.ready, true);
 	});
 
+	it("collapses a many-heading foreign template with one match", () => {
+		const state =
+			"# HANDOFF\n## Status\n## Контекст\n## Ритуал\n## Стенд\n## Легенда\n## Словарь\n";
+		const report = runPreflight(repo({ "HANDOFF.md": state }), null);
+		const rows = report.checks.filter((check) => check.id === "state-sections");
+		assert.equal(rows.length, 1);
+		assert.match(rows[0].text, /узнано 1\/6, канон: цель, состояние, решения, файлы, проверки, дальше/);
+		assert.equal(report.ready, true);
+	});
+
+	it("passes a Chinese canonical state", () => {
+		const state =
+			"# 交接\n## 目标\n## 状态\n## 决策\n## 文件\n## 检查\n## 下一步\n";
+		const report = runPreflight(repo({ "HANDOFF.md": state }), null);
+		const rows = report.checks.filter((check) => check.id === "state-sections");
+		assert.equal(rows.length, 1);
+		assert.equal(rows[0].status, "pass");
+		assert.match(rows[0].text, /разделы 6\/6/);
+	});
+
 	it("warns when a compaction happened after the state was written", () => {
 		const dir = repo({ "HANDOFF.md": FULL_STATE });
 		const written = new Date("2026-11-27T09:00:00.000Z");

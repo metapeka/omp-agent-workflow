@@ -61,6 +61,7 @@ import {
 } from "./lib/session-metrics.ts";
 import type { SessionMetrics } from "./lib/session-metrics.ts";
 import {
+	isForeignStateFormat,
 	scanStateSections,
 	STATE_SECTION_LABELS,
 	STATE_SECTION_ORDER,
@@ -284,19 +285,21 @@ function stateSizeCheck(
 /**
  * Quality gate 0.7.1: ключевые разделы state. Только advisory-warning:
  * кастомные форматы не ломаются, вердикт не меняется ни на одной находке.
- * Нестандартный формат без единого узнаваемого заголовка — одна строка,
- * иначе — строка на каждый отсутствующий раздел.
+ * Файл по чужому шаблону (см. `isForeignStateFormat`) — одна строка с
+ * каноническими названиями, иначе — строка на каждый отсутствующий раздел.
  */
 function stateSectionsChecks(stateFile: string, text: string): PreflightCheck[] {
-	const { found, missing } = scanStateSections(text);
-	if (found.length === 0) {
+	const sections = scanStateSections(text);
+	const { found, missing } = sections;
+	if (isForeignStateFormat(sections)) {
 		const names = STATE_SECTION_ORDER.map((key) => STATE_SECTION_LABELS[key]);
+		const recognised = `узнано ${found.length}/${STATE_SECTION_ORDER.length}`;
 		return [
 			{
 				status: "warn",
 				id: "state-sections",
-				text: `${stateFile}: нестандартный формат — нет разделов шаблона OAW (вне OAW допустимо)`,
-				fix: `оставить как есть, если state ведётся по своему шаблону; иначе сверить ${stateFile} с шаблоном: ${names.join(", ")}`,
+				text: `${stateFile}: нестандартный формат — нет разделов шаблона OAW (вне OAW допустимо); ${recognised}, канон: ${names.join(", ")}`,
+				fix: `оставить как есть, если state ведётся по своему шаблону; иначе сверить ${stateFile} с шаблоном OAW`,
 			},
 		];
 	}

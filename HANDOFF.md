@@ -15,6 +15,14 @@ npm/marketplace — отдельным решением владельца (D10)
 
 ## Сейчас (кратко для новой сессии)
 
+- Версия `1.0.3` готова, но **не опубликована**: quality gate больше не даёт
+  ложных warn на чужих языках — синонимы разделов покрывают английские
+  структурные заголовки (`Snapshot`, `Status`, `Gates`, `Map`, `Tree`,
+  `Open work`, `Sharp edges`, `Pitfalls`, `Caveats`) и китайский канон
+  (`目标/状态/决策/文件/检查/下一步`); файл по чужому шаблону (≥ 6
+  заголовков при одном узнанном) сворачивается в одну строку с `узнано
+  N/6` и каноническими названиями. Push/tag/release `v1.0.3` — по
+  разрешению владельца; заметки — `docs/release-notes-1.0.3.md`.
 - Версия `1.0.2` выпущена 2026-11-27: `main` = `origin/main`
   (`8208966`), тег и GitHub release `v1.0.2` опубликованы, tarball
   asset'ом (89 файлов, sha256 `52529e2f…17a8`; скачан и распакован —
@@ -50,9 +58,11 @@ npm/marketplace — отдельным решением владельца (D10)
   Ensemble (`agent-team status --json`) — нужна team-сессия и ответ
   Ensemble; публикация npm/marketplace — отдельным решением владельца
   (D10). Страховка без sandbox закрыта целиком (1.0.1).
-- Quality gate и языки: ZH-канон и EN-кастом сегодня дают ложные warn
-  (ZH — одна строка «нестандартный формат», EN-кастом — пять строк);
-  рекомендация 1+2+3, см. раздел ниже, решение владельца не принято.
+- Quality gate и языки: закрыто в `1.0.3` (рекомендация 1+2+3 без
+  конфигурации) — ZH-канон даёт 6/6, EN-кастом узнаётся по структурным
+  словам, чужой шаблон с ≥ 6 заголовками и одним узнанным — одна строка.
+  Opt-out маркером в файле (вариант 4) не делался — отдельное решение
+  владельца.
 - Тесты не пишут в реальный state: `context-guard` даёт каждому тесту свой
   `XDG_STATE_HOME` (`01bfc85`), иначе копия session JSONL из handoff-тестов
   складывалась в `~/.local/state/omp-agent-workflow/sessions/`.
@@ -66,16 +76,25 @@ npm/marketplace — отдельным решением владельца (D10)
 
 ## Состояние
 
-Версия `1.0.2`; релиз `8208966` запушен (`main` = `origin/main`), тег и
-release `v1.0.2` с tarball asset'ом; заметки —
-`docs/release-notes-1.0.2.md`. Предыдущий релиз — `1.0.1` (`1b4874f`).
-1.0.2 — preflight в чужом репозитории: меню без no-op проверок, пустое
-меню печатает итог сразу, синонимы чужих разделов state; `npm run verify`
-— 409 тестов, typecheck, `check:names` зелёные. 1.0.1 — страховка без
+Версия `1.0.3` (не опубликована); последний релиз `1.0.2` (`8208966`,
+`main` = `origin/main`), тег и release `v1.0.2` с tarball asset'ом; заметки
+— `docs/release-notes-1.0.2.md`, заметки 1.0.3 —
+`docs/release-notes-1.0.3.md`. Предыдущий релиз — `1.0.1` (`1b4874f`).
+1.0.3 — language-синонимы quality gate: ZH-канон 6/6, EN-структурные
+заголовки, сворачивание чужого шаблона (≥ 6 заголовков, один узнанный) в
+одну строку с `узнано N/6`; `npm run verify` — 416 тестов, typecheck,
+`check:names` зелёные. 1.0.2 — preflight в чужом репозитории: меню без no-op
+проверок, пустое меню печатает итог сразу, синонимы чужих разделов state
+(409 тестов). 1.0.1 — страховка без
 sandbox: WIP-патч перед `force`-удалением упавшей задачи, read-only
 `omp-orchestrate refs`, best-effort копия session JSONL до handoff и
 `docs/recovery.md`. В `main`:
 
+- 1.0.3 quality gate: `lib/state-sections.ts` — синонимы RU/EN/ZH,
+  `headings` в результате скана, `isForeignStateFormat`; `index.ts` —
+  одна строка `узнано N/6, канон: …` вместо пяти warn; тесты —
+  `test/state-sections.test.mjs` (+5), `test/session-metrics.test.mjs`
+  (+2, gate-level).
 - 1.0.2 preflight: `readCheckScripts` (общий с `performChecks`),
   `actionsForPreflight(report, cwd)` — `checks` только при запускаемых
   скриптах (битый `package.json` предлагается, чтобы показать ошибку);
@@ -187,7 +206,7 @@ Push 1.0.0 выполнен с разрешения владельца; npm/mark
 | Status 0.5.13 | `SUP OFF` и `T2 verify` в том же ключе |
 | Economics 0.6.1 | `omp-orchestrate economics`: цепочка `parentSession`, граница только у handoff-ребёнка, окна/hit/recovery/компакции, JSON v1; ветка `feat/handoff-economics` |
 | Spend handoff 0.7.0 | `handoffAtSpendUsd` (15-й ключ) + `OMP_HANDOFF_AT_USD`: второй, независимый от контекста триггер по измеренному `usage.cost.total`; offsets читают только хвост JSONL (root + дочерние сессии), `restarted`/`session_compact` пересчитывают total, не сбрасывая spend; общий cooldown/supervisor/`⚠ HANDOFF`, marker `reason: "spend"` (оба триггера — `"context"`); влито `3ba713d` |
-| Quality gate 0.7.1 | `lib/state-sections.ts`: шесть ключевых разделов `HANDOFF.md` по заголовкам и синонимам (EN/RU), код-блоки не в счёт; отсутствующий раздел — отдельный warn, нестандартный формат — одна строка; `lastCompactionAt` из того же JSONL-прохода, warn если компакция позже mtime state; фикс — строкой в «вручную»; `ready` не меняется |
+| Quality gate 0.7.1 | `lib/state-sections.ts`: шесть ключевых разделов `HANDOFF.md` по заголовкам и синонимам RU/EN/ZH (`Snapshot`, `Gates`, `Map`, `Open work`, `Sharp edges`, `目标/状态/决策/文件/检查/下一步`), код-блоки не в счёт; отсутствующий раздел — отдельный warn; чужой шаблон (ни одного узнанного или ≥ 6 заголовков при одном) — одна строка `узнано N/6, канон: …` (1.0.3); `lastCompactionAt` из того же JSONL-прохода, warn если компакция позже mtime state; фикс — строкой в «вручную»; `ready` не меняется |
 | Economics summary 0.7.2 | `economics --summary`: `summarizeEconomics()` в `lib/handoff-economics.ts` — `sessions`/`handoffs`/`measuredSessions`/`boundaries`/`turns` (`null`, если не измерено ничего), измеренный `spendUsd` (сумма цен ходов прочитанных сессий), `medianTurnUsd`, `avgBoundaryUsd` и `hitTrend` (`up\|down\|flat` при пороге 0.5 pp включительно); аддитивное `summary` в JSON, блок `Сводка:` с отношением `BORDER` к обычному ходу; без флага отчёт прежний, частичное покрытие — note `N из M` |
 | Discovery 0.7.3 | `.omp-plugin/marketplace.json`: каталог `metapeka-omp`, один плагин `source: "./"`, версия/имя/домашняя страница; `omp plugin marketplace add` парсит каталог, dry-run install резолвит `omp-agent-workflow@metapeka-omp` (упирается только в уже linked имя); `test/marketplace.test.mjs` (5) держит версию равной `package.json`. `docs/comparison.md` + RU/ZH: встроенные средства OMP, ближайшие плагины, «что выбрать», самопроверка, установка |
 | Ledger 0.7.4 | `lib/orchestrator/ledger.ts`: `projectBudgets` (дельта прибавляется, `restarted` заменяет вклад файла) и `ledgerSnapshot`; `cost.ts` отдаёт `entries[]{kind,readable,fullTotalUsd}`; `state.budgets.costTotals` — вклад по файлам, старый state читается как пустая карта; `syncSession` дочитывает хвост прошлой сессии; `status --json` → аддитивный `spend`, preflight `run:` — та же проекция; `start`/`finish` → stop `budget-spend`; тесты `test/ledger.test.mjs` (5) + `orchestrator` (+5) + контракт |
@@ -318,10 +337,18 @@ state») → 5 отдельных warn; **ZH-канон** (`目标/状态/决策
 (2) сворачивать вывод в одну строку, когда распознано <2 из 6 при ≥6
 заголовках; (3) в detail печатать канонические заголовки/пример; (4)
 opt-out маркером в файле (`<!-- oaw:handoff-sections=off -->`) или ключом
-Settings. Рекомендация — 1+2+3 (без конфигурации), 4 — отдельным решением
-владельца. Риск: расширенные синонимы чуть мягче (короткие токены вроде
-`map` дают ложные совпадения); цена ложного пропуска ниже, чем пять
-ложных warn.
+Settings.
+
+**Сделано в 1.0.3: 1+2+3 без конфигурации.** Синонимы — RU/EN/ZH
+(структурные `Snapshot`/`Status`/`Gates`/`Map`/`Tree`/`Open work`/
+`Sharp edges`/`Pitfalls`/`Caveats` и канон `目标/状态/决策/文件/检查/
+下一步`); короткие EN-токены на границах слов, поэтому `Roadmap` не
+считается файлами; свёртка — при ≥6 заголовках и ≤1 узнанном разделе;
+строка detail несёт `узнано N/6` и канонические названия. ZH-канон теперь
+6/6, EN-кастом не даёт warn на каждый раздел. Риск смягчён: цена
+ложного пропуска ниже, чем пять ложных warn; проверка advisory, `ready`
+не меняется. **Вариант 4 (opt-out) не делался** — отдельное решение
+владельца.
 
 ## Инцидент 2026-11-23: SIGTERM при `orca worktree rm`
 
@@ -646,11 +673,15 @@ node --experimental-strip-types --test test/package-run.test.mjs   # 3
 
 ## Следующие шаги
 
-1. 1.0.2 опубликован (2026-11-27): push `main` (`8208966`), тег/release
-   `v1.0.2`, tarball asset (89 файлов, `sha256 52529e2f…17a8`), CI зелёный,
-   Pages задеплоен; 1.0.1 к тому же опубликован (`1b4874f`, `sha256
-   7365f73a…7c4ad`). Отдельным решением остаётся только npm/marketplace
-   (D10). Не парсить внутренности cache-monitor.
+1. 1.0.3 готов (commit в `main`, не опубликован): quality gate RU/EN/ZH
+   без ложных warn; push `main`, тег/release `v1.0.3` и tarball asset —
+   после разрешения владельца; заметки уже написаны
+   (`docs/release-notes-1.0.3.md`). 1.0.2 опубликован (2026-11-27): push
+   `main` (`8208966`), тег/release `v1.0.2`, tarball asset (89 файлов,
+   `sha256 52529e2f…17a8`), CI зелёный, Pages задеплоен; 1.0.1 к тому же
+   опубликован (`1b4874f`, `sha256 7365f73a…7c4ad`). Отдельным решением
+   остаётся только npm/marketplace (D10). Не парсить внутренности
+   cache-monitor.
 2. Страховка без sandbox закрыта целиком в 1.0.1: WIP-патч перед
    `force`-удалением, `omp-orchestrate refs`, копия session JSONL до
    handoff и `docs/recovery.md`.
@@ -670,9 +701,10 @@ node --experimental-strip-types --test test/package-run.test.mjs   # 3
 7. TUI E2E `/wrap` — опционально. Публикация остаётся локальной (D10).
 8. Живой прогон приёмки `external` — по `docs/acceptance-ensemble.md`;
    без JSON-статуса Ensemble ожидание C1 — `warn` (не `pass`).
-9. Quality gate и языки (см. раздел выше), по решению владельца: ZH-канон
-   и EN-структурные синонимы, свёртка <2 из 6 в одну строку, подсказка с
-   каноническими заголовками; opt-out маркером — отдельно. Сейчас гейт
+9. Quality gate и языки — сделано в 1.0.3: ZH-канон 6/6,
+   EN-структурные синонимы, свёртка «≥ 6 заголовков при ≤ 1 узнанном» в
+   одну строку с `узнано N/6` и каноническими названиями. Opt-out
+   маркером (вариант 4) — отдельным решением владельца. Гейт остаётся
    advisory: `preflight: OK` не меняется.
 
 ## Риски
@@ -723,11 +755,14 @@ node --experimental-strip-types --test test/package-run.test.mjs   # 3
   worktree, commit — `git add -A` без runtime-файлов `.omp-handoff-*`.
 - Quality gate 0.7.1 — тоже эвристика: заголовки узнаются по синонимам,
   поэтому нестандартный, но осмысленный state может получить warn
-  `нестандартный формат` или лишний/пропущенный раздел; ложных fail нет,
-  вердикт не меняется. Компакция сравнивается с mtime файла, а не с
-  коммитом: `touch` без правки скрывает предупреждение, правка без `touch`
-  в пределах той же секунды — нет. Детектор компакции читает только
-  текущую сессию; компакция в дочерней сессии не учитывается.
+  `нестандартный формат` или лишний/пропущенный раздел; 1.0.3 снижает
+  ложные warn (RU/EN/ZH и свёртка ≥ 6 заголовков при ≤ 1 узнанном), но
+  расширенные синонимы чуть мягче: короткие EN-токены на границах слов,
+  китайские — подстрокой. Ложных fail нет, вердикт не меняется. Компакция
+  сравнивается с mtime файла, а не с коммитом: `touch` без правки скрывает
+  предупреждение, правка без `touch` в пределах той же секунды — нет.
+  Детектор компакции читает только текущую сессию; компакция в дочерней
+  сессии не учитывается.
 - `economics --summary` агрегирует только измеренное: цена — фактический
   `usage.cost.total` из отчёта cache-monitor, `avgBoundaryUsd` — среднее по
   границам с ценой первого хода, `hitTrend` — по границам с окнами; без

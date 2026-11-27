@@ -1,24 +1,31 @@
-# Next session: OAW (`omp-agent-workflow`) 1.0.2
+# Next session: OAW (`omp-agent-workflow`) 1.0.3
 
 Контекст для новой OMP-сессии. Источник истины — `HANDOFF.md`; вики —
 `docs/README.md`; backlog — `TODO.md`.
 
 ## Состояние
 
-- Репозиторий `~/projects/omp-agent-workflow`, `main` @ `8208966`
-  (`main` = `origin/main`, дерево чистое), версия `1.0.2`: тег и release
-  `v1.0.2` опубликованы, tarball asset'ом (89 файлов, sha256
-  `52529e2f…17a8`; скачан и распакован — `package.json` 1.0.2,
-  `.omp-plugin/marketplace.json` на месте), CI зелёный, Pages задеплоен.
-  Предыдущие релизы: 1.0.1 (`1b4874f`) — страховка без sandbox (WIP-снимок
-  перед `force`-удалением, `omp-orchestrate refs`, копия session JSONL,
-  `docs/recovery.md`), 1.0.0 — стабильный релиз. npm/marketplace — по
-  решению владельца (D10).
+- Репозиторий `~/projects/omp-agent-workflow`, ветка `main`, версия
+  `1.0.3` в `package.json` и `.omp-plugin/marketplace.json`: коммит в
+  `main`, **не опубликован** — push/tag/release `v1.0.3` ждут разрешения
+  владельца. Последний релиз — `1.0.2` (`8208966`, `main` = `origin/main`
+  до коммита 1.0.3): тег и release `v1.0.2` опубликованы, tarball
+  asset'ом (89 файлов, sha256 `52529e2f…17a8`), CI зелёный, Pages
+  задеплоен. Предыдущие релизы: 1.0.1 (`1b4874f`) — страховка без
+  sandbox (WIP-снимок перед `force`-удалением, `omp-orchestrate refs`,
+  копия session JSONL, `docs/recovery.md`), 1.0.0 — стабильный релиз.
+  npm/marketplace — по решению владельца (D10).
+- 1.0.3 — quality gate без ложных warn на чужих языках: синонимы разделов
+  покрывают ZH-канон (`目标/状态/决策/文件/检查/下一步`) и английские
+  структурные заголовки (`Snapshot`, `Gates`, `Map`, `Open work`,
+  `Sharp edges`, ...); чужой шаблон (≥ 6 заголовков при ≤ 1 узнанном)
+  сворачивается в одну строку `узнано N/6, канон: …`; заметки —
+  `docs/release-notes-1.0.3.md`.
 - 1.0.2 — preflight в чужом репозитории: `actionsForPreflight` предлагает
   `checks` только при `scripts.test`/`typecheck` (общий `readCheckScripts`),
   пустое меню печатает итог сразу, синонимы разделов state узнают чужие
   шаблоны; заметки — `docs/release-notes-1.0.2.md`.
-- `npm run verify` — 409 тестов, typecheck, `check:names` зелёные.
+- `npm run verify` — 416 тестов, typecheck, `check:names` зелёные.
 - Задокументирован промах провайдера 2026-11-27: Pages `#provider-miss`
   (EN/RU/ZH) — `dc_aievent`, `cline-pass`, `deepseek-v4.1-flash-1017`,
   252k префикс, `cacheRead 0` на одном ходе ($0.0756), вина провайдера.
@@ -32,14 +39,15 @@
   0.6.0 цена границы, 0.6.1 `economics`, 0.7.0 spend-триггер, 0.7.1
   quality gate, 0.7.2 `--summary`, 0.7.3 discovery, 0.7.4 леджер,
   1.0.0 релиз (tarball, CLI под `node_modules`), 1.0.1 страховка без
-  sandbox, 1.0.2 preflight в чужом репозитории.
+  sandbox, 1.0.2 preflight в чужом репозитории, 1.0.3 language-синонимы
+  quality gate.
 - Проверки живостью 2026-11-27: preflight-таблица и меню (в т.ч. репозиторий
   без `package.json` — диалога нет), `/wrap`, `YODA-SUP`, `⚠ HANDOFF`,
   marker → `/handoff-new` → continuation (1.2 с), extension load.
 - Не забыть: WIP-снимок не покрывает ignored-файлы; backup-ref пишет
   только OAW (`/wrap`, `finish`, retry), прямой `orca worktree rm` — нет;
-  запущенные OMP-сессии держат старый код плагина в памяти — фикс 1.0.2
-  действует после перезапуска TUI.
+  запущенные OMP-сессии держат старый код плагина в памяти — фиксы
+  1.0.2/1.0.3 действуют после перезапуска TUI.
 
 ## Следующий этап
 
@@ -90,7 +98,7 @@ node bin/omp-orchestrate refs
 
 ## Стартовый prompt
 
-> Продолжаешь `omp-agent-workflow` 1.0.2. Прочитай `HANDOFF.md`,
+> Продолжаешь `omp-agent-workflow` 1.0.3. Прочитай `HANDOFF.md`,
 > `ROADMAP.md`, `docs/README.md`, `docs/recovery.md`, `docs/decisions.md`
 > (D11–D16). Settings → Plugins — основной способ настройки, env — fallback.
 > `/handoff-preflight` advisory. `next-session:` применяет только launcher

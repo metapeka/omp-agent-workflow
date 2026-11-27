@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { scanStateSections } from "../lib/state-sections.ts";
+import { isForeignStateFormat, scanStateSections } from "../lib/state-sections.ts";
 
 describe("state sections", () => {
 	it("finds all six canonical Russian headings", () => {
@@ -59,5 +59,42 @@ describe("state sections", () => {
 		const sections = scanStateSections("state: in progress\nfiles: none\n");
 		assert.deepEqual(sections.found, []);
 		assert.equal(sections.missing.length, 6);
+		assert.equal(sections.headings, 0);
+	});
+
+	it("recognises the Chinese canonical template", () => {
+		const sections = scanStateSections(
+			"# 交接\n## 目标\n## 状态\n## 决策\n## 文件\n## 检查\n## 下一步\n",
+		);
+		assert.deepEqual(sections.missing, []);
+		assert.equal(sections.headings, 7);
+	});
+
+	it("recognises English structural headings from a foreign template", () => {
+		const sections = scanStateSections(
+			"# HANDOFF\n## Snapshot\n## Gates\n## Map\n## Open work\n## Sharp edges\n",
+		);
+		assert.deepEqual(sections.found, ["state", "files", "checks", "next"]);
+		assert.deepEqual(sections.missing, ["goal", "decisions"]);
+	});
+
+	it("does not let Roadmap count as the files section", () => {
+		const sections = scanStateSections("# Roadmap\n## Next\n");
+		assert.deepEqual(sections.found, ["next"]);
+	});
+
+	it("collapses a foreign template with many headings and one match", () => {
+		const sections = scanStateSections(
+			"# HANDOFF\n## Status\n## Контекст\n## Ритуал\n## Стенд\n## Легенда\n## Словарь\n",
+		);
+		assert.deepEqual(sections.found, ["state"]);
+		assert.equal(sections.headings, 7);
+		assert.equal(isForeignStateFormat(sections), true);
+	});
+
+	it("keeps per-section warnings for a short state file", () => {
+		const sections = scanStateSections("# Передача\n## Цель\n");
+		assert.equal(isForeignStateFormat(sections), false);
+		assert.equal(sections.missing.length, 5);
 	});
 });

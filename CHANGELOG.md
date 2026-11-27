@@ -4,6 +4,27 @@ All notable changes to `omp-agent-workflow`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 semantic for the plugin contract, not for OMP itself.
 
+## [1.0.3] — 2026-11-27
+
+Quality gate speaks the languages handoff files are actually written in.
+Notes: [release-notes-1.0.3.md](docs/release-notes-1.0.3.md).
+
+### Fixed
+
+- **No more false warnings on Chinese and English-custom `HANDOFF.md`.**
+  Section synonyms now cover English structural headings (`Snapshot`,
+  `Status`, `Gates`, `Map`, `Tree`, `Open work`, `Sharp edges`, `Pitfalls`,
+  `Caveats`) and the Chinese canon (`目标`, `状态`, `决策`, `文件`, `检查`,
+  `下一步`). A Chinese file is now recognised 6/6 instead of one
+  "unrecognised format" row, and a foreign English template no longer warns
+  on every section it names differently. Short English tokens use word
+  boundaries, so `Roadmap` does not count as the files section.
+- **One row for a foreign template.** When at least six headings exist and
+  at most one section is recognised, preflight prints a single
+  `нестандартный формат` row with `узнано N/6` and the canonical names,
+  instead of five per-section warnings. Short state files keep per-section
+  warnings: missing sections there are real omissions.
+
 ## [1.0.2] — 2026-11-27
 
 Two preflight fixes found in an external repo: no `package.json` and a
@@ -783,5 +804,6 @@ First stable release: the plugin surface built in 0.5–0.7 is frozen as the
 - Context guard, `/handoff`, `/handoff-new`, supervisor marker protocol,
   automatic handoff, Yoda modes.
 
+[1.0.3]: https://github.com/metapeka/omp-agent-workflow/compare/v1.0.2...v1.0.3
 [1.0.1]: https://github.com/metapeka/omp-agent-workflow/compare/v1.0.0...v1.0.1
 [0.5.14]: https://github.com/metapeka/omp-agent-workflow/compare/v0.5.13...v0.5.14
