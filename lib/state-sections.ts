@@ -36,6 +36,16 @@ export const STATE_SECTION_LABELS: Record<StateSectionKey, string> = {
 	next: "дальше",
 };
 
+/** Канонические заголовки: их пишет preflight, когда создаёт/дополняет state. */
+export const STATE_SECTION_TITLES: Record<StateSectionKey, string> = {
+	goal: "Цель",
+	state: "Состояние",
+	decisions: "Решения",
+	files: "Файлы",
+	checks: "Проверки",
+	next: "Дальше",
+};
+
 /**
  * Синонимы сгруппированы по смыслу раздела, а не по языку. Короткие
  * английские слова держатся на границах слов (`\bmap\b`), иначе `Roadmap`
@@ -43,7 +53,7 @@ export const STATE_SECTION_LABELS: Record<StateSectionKey, string> = {
  */
 const PATTERNS: Record<StateSectionKey, RegExp> = {
 	goal: /цел|goal|purpose|objective|мисси|\baim\b|overview|target|目标|目的|目標/i,
-	state: /состоян|готов|статус|прогресс|итог|закрыт|включен|state|status|progress|summary|snapshot|current|текущ|状态|狀態|现况|現況|概况|概況/i,
+	state: /состоян|готов|статус|прогресс|итог|закрыт|включен|state|status|progress|summary|snapshot|current|текущ|сейчас|状态|狀態|现况|現況|概况|概況/i,
 	decisions: /решени|договор|вывод|decision|\badr\b|(?:^|\W)d\d+\b|决策|決策|决定|決定|结论|結論/i,
 	files: /файл|где что|структур|layout|\bfiles?\b|\bpaths?\b|\bmodules?\b|компонент|\bmap\b|\btree\b|\bdirectory\b|文件|檔案|目录|目錄|结构|結構/i,
 	checks: /проверк|проверен|тест|\bchecks?\b|\bchecked\b|\bchecklist\b|\btests?\b|\btesting\b|\bverif(?:y|ied|ication)\b|валидац|\bgates?\b|检查|檢查|测试|測試|验证|驗證/i,

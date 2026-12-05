@@ -176,6 +176,20 @@ is_false() {
 }
 
 start_supervisor=1
+# `--version`/`--help`: OMP только печатает строку — supervisor не нужен.
+version_only=0
+if [ "${#omp_args[@]}" -gt 0 ]; then
+  version_only=1
+  for arg in "${omp_args[@]}"; do
+    case "$arg" in
+      -v | --version | -h | --help) ;;
+      *) version_only=0 ;;
+    esac
+  done
+fi
+if [ "$version_only" = "1" ]; then
+  start_supervisor=0
+fi
 if is_false "$supervisor_value" || is_false "$orca_enabled_value"; then
   start_supervisor=0
 fi
@@ -195,7 +209,11 @@ if [ "$start_supervisor" = "1" ]; then
   sup=$!
   echo "Yoda: supervisor pid=$sup log=$log dir=$dir"
 else
-  echo "Yoda: supervisor отключён настройками (supervisorEnabled/orcaEnabled)" >&2
+  if [ "$version_only" = "1" ]; then
+    echo "Yoda: --version/--help — supervisor не запускается" >&2
+  else
+    echo "Yoda: supervisor отключён настройками (supervisorEnabled/orcaEnabled)" >&2
+  fi
 fi
 
 cleanup() {

@@ -17,6 +17,13 @@ describe("state sections", () => {
 		assert.equal(sections.found.length, 6);
 	});
 
+	it("recognises the «Сейчас» heading as state", () => {
+		const sections = scanStateSections(
+			"# HANDOFF\n## Цель\n## Сейчас (кратко)\n## Решения\n## Файлы\n## Проверки\n## Дальше\n",
+		);
+		assert.deepEqual(sections.missing, []);
+	});
+
 	it("accepts the English template and inline emphasis", () => {
 		const sections = scanStateSections(
 			"# Goal\n## **State**\n## Decisions\n## Files\n## Checks\n## Next steps\n",

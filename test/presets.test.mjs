@@ -250,7 +250,9 @@ describe("preset launch flags", () => {
 });
 
 describe("bin/omp-yoda", () => {
-	function launcherShim() {
+	function launcherShim(
+		settings = { supervisorEnabled: false, orcaEnabled: false },
+	) {
 		const dir = tempDir("omp-yoda-shim-");
 		symlinkSync(process.execPath, join(dir, "node"));
 		writeFileSync(
@@ -258,7 +260,7 @@ describe("bin/omp-yoda", () => {
 			`#!/bin/sh
 case "$1" in
   plugin)
-    printf '{"settings":{"supervisorEnabled":false,"orcaEnabled":false}}'
+    printf '%s' '${JSON.stringify({ settings })}'
     exit 0
     ;;
   models)
@@ -291,6 +293,13 @@ printf 'ARGS=%s\\n' "$*"
 			stdio: ["ignore", "pipe", "pipe"],
 		});
 	}
+
+	it("does not start the supervisor for --version", () => {
+		const shim = launcherShim({ supervisorEnabled: true, orcaEnabled: true });
+		const out = runLauncher(shim, ["--version"]);
+		assert.match(out, /ARGS=--version/);
+		assert.doesNotMatch(out, /supervisor pid/);
+	});
 
 	it("does not leak an inherited override and applies only explicit preset", () => {
 		const shim = launcherShim();

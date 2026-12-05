@@ -4,6 +4,31 @@ All notable changes to `omp-agent-workflow`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are
 semantic for the plugin contract, not for OMP itself.
 
+## [1.0.4] — 2026-12-05
+
+Preflight closes its own findings instead of only naming them.
+Notes: [release-notes-1.0.4.md](docs/release-notes-1.0.4.md).
+
+### Fixed
+
+- **The quiz appears for blockers it can actually fix.** The action menu
+  covered only scripts, a dirty tree, merge and push; a fresh worktree
+  without commits and a missing state file produced an empty menu
+  (`— не выбраны`) and no dialog. `git: нет коммитов` now offers the first
+  commit, and a missing `HANDOFF.md` offers to create the canonical
+  six-section template.
+- **Missing canonical sections can be appended from the quiz.** The state
+  card writes only the missing headings with a `—` placeholder; a foreign
+  template is never touched.
+- **`/handoff-new` asks once when preflight has blockers.** Options are
+  `/handoff-preflight` first, proceed anyway, or cancel; blockers stay
+  advisory, but no longer switch the session silently.
+- **`Сейчас` counts as the state section**, so a handoff file using the
+  project's own `## Сейчас (кратко …)` heading no longer warns about a
+  missing state section.
+- **`omp-yoda --version` / `--help` no longer starts a supervisor**; the
+  launcher passes the flag through and skips the watcher.
+
 ## [1.0.3] — 2026-11-27
 
 Quality gate speaks the languages handoff files are actually written in.

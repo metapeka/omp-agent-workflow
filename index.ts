@@ -65,6 +65,7 @@ import {
 	scanStateSections,
 	STATE_SECTION_LABELS,
 	STATE_SECTION_ORDER,
+	STATE_SECTION_TITLES,
 } from "./lib/state-sections.ts";
 import { readCostsSummary } from "./lib/costs-client.ts";
 import { archiveSessionFile } from "./lib/session-archive.ts";
@@ -614,7 +615,7 @@ export function runPreflight(
 
 	const hasCommit = git(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"]);
 	if (!hasCommit.ok) {
-		add("fail", "git: нет коммитов — сделай первый коммит");
+		add("fail", "git: нет коммитов — сделай первый коммит", "worktree");
 		return { ready: false, checks };
 	}
 
@@ -962,7 +963,7 @@ export function formatPreflight(
 
 /** Действия, которые preflight умеет выполнить сам; остальное — вручную/агентом. */
 interface HandoffAction {
-	id: "checks" | "commit" | "merge" | "push";
+	id: "checks" | "commit" | "merge" | "push" | "state";
 	label: string;
 	question: string;
 	description: string;
@@ -980,6 +981,20 @@ const COMMIT_ACTION: HandoffAction = {
 	label: "коммит",
 	question: "Закоммитить изменения?",
 	description: "git add -A (без runtime-файлов) и сообщение из input",
+};
+
+const STATE_CREATE_ACTION: HandoffAction = {
+	id: "state",
+	label: "state",
+	question: "Создать HANDOFF.md по шаблону OAW?",
+	description: "новый файл с шестью каноническими разделами; существующий не трогается",
+};
+
+const STATE_SECTIONS_ACTION: HandoffAction = {
+	id: "state",
+	label: "state",
+	question: "Дописать отсутствующие разделы в HANDOFF.md?",
+	description: "добавляет только недостающие заголовки с заготовкой «—»",
 };
 
 const MERGE_ACTION: HandoffAction = {
@@ -1040,6 +1055,20 @@ export function actionsForPreflight(
 		scripts.problem === "invalid" ||
 		scripts.problem === "unreadable";
 	if (checksUsable) actions.push(CHECKS_ACTION);
+	const state = byId.get("state");
+	if (state?.status === "fail") {
+		// State-файла нет: создаём шаблон только по явному подтверждению.
+		actions.push(STATE_CREATE_ACTION);
+	} else {
+		const sections = byId.get("state-sections");
+		// Чужой шаблон не трогаем: дописывание канона испортило бы файл.
+		if (
+			sections?.status === "warn" &&
+			!sections.text.includes("нестандартный формат")
+		) {
+			actions.push(STATE_SECTIONS_ACTION);
+		}
+	}
 	if (byId.get("worktree")?.status === "fail") actions.push(COMMIT_ACTION);
 	if (byId.get("merge")?.status === "warn") actions.push(MERGE_ACTION);
 	const upstream = byId.get("upstream");
@@ -1120,6 +1149,107 @@ function formatPreflightResult(
 	return sections.join("\n\n");
 }
 
+/** Полный цикл preflight: таблица, квиз действий, выполнение и итог. */
+async function runPreflightFlow(
+	ctx: ExtensionContext,
+	stateFile: string,
+): Promise<PreflightReport> {
+	const sessionFile = ctx.sessionManager.getSessionFile() ?? null;
+	const symbols = preflightSymbols(ctx);
+	const columns = terminalColumns();
+	const initial = runPreflight(ctx.cwd, sessionFile, stateFile);
+	if (!ctx.ui.askDialog) {
+		notify(
+			ctx,
+			formatPreflight(initial, "состояние", { symbols, columns }),
+			initial.ready ? "info" : "warning",
+		);
+		return initial;
+	}
+	notify(
+		ctx,
+		formatPreflight(initial, "состояние до действий", { symbols, columns }),
+		initial.ready ? "info" : "warning",
+	);
+	const available = actionsForPreflight(initial, ctx.cwd);
+	if (available.length === 0) {
+		// Действий нет — диалог не открываем, итог и ручные шаги сразу.
+		notify(
+			ctx,
+			formatPreflightResult(initial, [], { symbols, columns }),
+			initial.ready ? "info" : "warning",
+		);
+		return initial;
+	}
+	const outcome = await askHandoffActions(ctx, available);
+	if (outcome.status === "cancelled") {
+		notify(ctx, "PREFLIGHT отменён: действия не выбраны.", "info");
+		return initial;
+	}
+	if (outcome.status === "skipped") return initial;
+	if (outcome.selected.size > 0) {
+		notify(ctx, "PREFLIGHT: выполняю выбранные действия…", "info");
+	}
+	const actions = await runHandoffActions(
+		ctx,
+		available,
+		outcome.selected,
+		stateFile,
+	);
+	const report = runPreflight(ctx.cwd, sessionFile, stateFile);
+	const failed = actions.some((action) => action.status === "failed");
+	notify(
+		ctx,
+		formatPreflightResult(report, actions, { symbols, columns }),
+		failed || !report.ready ? "warning" : "info",
+	);
+	return report;
+}
+
+type BlockerDecision = "preflight" | "proceed" | "cancel";
+
+/** Один вопрос перед `/handoff-new` при блокерах: сначала квиз или всё равно. */
+async function askHandoffBlockers(
+	ctx: ExtensionContext,
+	offerPreflight: boolean,
+): Promise<BlockerDecision> {
+	const askDialog = ctx.ui.askDialog;
+	if (!askDialog) return "proceed";
+	const options = [
+		...(offerPreflight
+			? [
+					{
+						label: "Сначала /handoff-preflight",
+						description: "показать блокеры и выполнить доступные исправления",
+					},
+				]
+			: []),
+		{
+			label: "Продолжить всё равно",
+			description: "блокеры advisory: сессия сменится как есть",
+		},
+		{ label: "Отмена", description: "остаться в этой сессии" },
+	];
+	let result: ExtensionAskDialogResult | undefined;
+	try {
+		result = await askDialog([
+			{
+				id: "handoff-blockers",
+				header: "handoff-new",
+				question: "preflight: блокеры — что делаем?",
+				options,
+				recommended: offerPreflight ? 0 : 1,
+			},
+		]);
+	} catch {
+		return "cancel";
+	}
+	if (!result || result.kind !== "submit") return "cancel";
+	const choice = result.results[0]?.selectedOptions[0];
+	if (choice === "Сначала /handoff-preflight") return "preflight";
+	return choice === "Продолжить всё равно" ? "proceed" : "cancel";
+}
+
 export interface HandoffActionReport {
 	id: string;
 	status: "done" | "skipped" | "failed";
@@ -1168,8 +1298,10 @@ async function draftCommitMessage(ctx: ExtensionContext): Promise<string> {
 
 /** Коммит всех изменений с сообщением из input-диалога. */
 async function performCommit(ctx: ExtensionContext): Promise<HandoffActionReport> {
-	const branch = git(ctx.cwd, ["rev-parse", "--abbrev-ref", "HEAD"]);
-	if (!branch.ok || !branch.out || branch.out === "HEAD") {
+	// `rev-parse --abbrev-ref HEAD` в unborn-репозитории отвечает «HEAD»;
+	// symbolic-ref называет ещё не созданную ветку и отличает detached HEAD.
+	const branch = git(ctx.cwd, ["symbolic-ref", "--short", "HEAD"]);
+	if (!branch.ok || !branch.out) {
 		return {
 			id: "commit",
 			status: "failed",
@@ -1486,10 +1618,69 @@ async function performChecks(cwd: string): Promise<HandoffActionReport> {
 	};
 }
 
+/** Создаёт канонический state или дописывает только отсутствующие разделы. */
+function performStateFix(
+	cwd: string,
+	stateFile: string,
+): HandoffActionReport {
+	const path = resolve(cwd, stateFile);
+	if (!existsSync(path)) {
+		const body = `# Передача\n\n${STATE_SECTION_ORDER.map(
+			(key) => `## ${STATE_SECTION_TITLES[key]}\n\n—`,
+		).join("\n\n")}\n`;
+		try {
+			writeFileSync(path, body);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			return { id: "state", status: "failed", text: `state: ошибка — ${message}` };
+		}
+		return {
+			id: "state",
+			status: "done",
+			text: `state: создан ${stateFile} — разделы ${STATE_SECTION_ORDER.length}/${STATE_SECTION_ORDER.length}`,
+		};
+	}
+	let text: string;
+	try {
+		text = readFileSync(path, "utf8");
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		return { id: "state", status: "failed", text: `state: ошибка — не читается: ${message}` };
+	}
+	const sections = scanStateSections(text);
+	if (isForeignStateFormat(sections)) {
+		return {
+			id: "state",
+			status: "skipped",
+			text: "state: пропущено — нестандартный формат, правь вручную",
+		};
+	}
+	if (sections.missing.length === 0) {
+		return { id: "state", status: "skipped", text: "state: пропущено — все разделы есть" };
+	}
+	const appended = sections.missing
+		.map((key) => `## ${STATE_SECTION_TITLES[key]}\n\n—`)
+		.join("\n\n");
+	try {
+		writeFileSync(path, `${text.replace(/\s*$/, "")}\n\n${appended}\n`);
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		return { id: "state", status: "failed", text: `state: ошибка — ${message}` };
+	}
+	return {
+		id: "state",
+		status: "done",
+		text: `state: дописаны разделы: ${sections.missing
+			.map((key) => STATE_SECTION_LABELS[key])
+			.join(", ")}`,
+	};
+}
+
 async function runHandoffActions(
 	ctx: ExtensionContext,
 	actions: readonly HandoffAction[],
 	selected: ReadonlySet<string>,
+	stateFile = STATE_FILE,
 ): Promise<HandoffActionReport[]> {
 	const reports: HandoffActionReport[] = [];
 	let checksFailed = false;
@@ -1499,6 +1690,7 @@ async function runHandoffActions(
 		commit: "PREFLIGHT: git add + git commit…",
 		merge: "PREFLIGHT: git merge --ff-only…",
 		push: "PREFLIGHT: git push…",
+		state: "PREFLIGHT: правлю HANDOFF.md…",
 	};
 	for (const action of actions) {
 		if (!selected.has(action.id)) continue;
@@ -1527,14 +1719,24 @@ async function runHandoffActions(
 			continue;
 		}
 		notify(ctx, start[action.id], "info");
-		const report =
-			action.id === "checks"
-				? await performChecks(ctx.cwd)
-				: action.id === "commit"
-					? await performCommit(ctx)
-					: action.id === "merge"
-						? performMerge(ctx.cwd)
-						: performPush(ctx.cwd);
+		let report: HandoffActionReport;
+		switch (action.id) {
+			case "checks":
+				report = await performChecks(ctx.cwd);
+				break;
+			case "commit":
+				report = await performCommit(ctx);
+				break;
+			case "merge":
+				report = performMerge(ctx.cwd);
+				break;
+			case "push":
+				report = performPush(ctx.cwd);
+				break;
+			case "state":
+				report = performStateFix(ctx.cwd, stateFile);
+				break;
+		}
 		reports.push(report);
 		if (action.id === "checks") checksFailed = report.status === "failed";
 		if (action.id === "commit") commitFailed = report.status === "failed";
@@ -2179,55 +2381,7 @@ export default function contextGuard(pi: ExtensionAPI): void {
 		description: "Действия и проверка готовности к /handoff-new: git, state, marker",
 		handler: async (args, ctx) => {
 			if (!isMainTui(ctx)) return;
-			const stateFile = args.trim() || STATE_FILE;
-			const sessionFile = ctx.sessionManager.getSessionFile() ?? null;
-			const symbols = preflightSymbols(ctx);
-			const columns = terminalColumns();
-			const initial = runPreflight(ctx.cwd, sessionFile, stateFile);
-			if (!ctx.ui.askDialog) {
-				notify(
-					ctx,
-					formatPreflight(initial, "состояние", { symbols, columns }),
-					initial.ready ? "info" : "warning",
-				);
-				return;
-			}
-			notify(
-				ctx,
-				formatPreflight(initial, "состояние до действий", { symbols, columns }),
-				initial.ready ? "info" : "warning",
-			);
-			const available = actionsForPreflight(initial, ctx.cwd);
-			if (available.length === 0) {
-				// Действий нет — диалог не открываем, итог и ручные шаги сразу.
-				notify(
-					ctx,
-					formatPreflightResult(initial, [], { symbols, columns }),
-					initial.ready ? "info" : "warning",
-				);
-				return;
-			}
-			const outcome = await askHandoffActions(ctx, available);
-			if (outcome.status === "cancelled") {
-				notify(ctx, "PREFLIGHT отменён: действия не выбраны.", "info");
-				return;
-			}
-			if (outcome.status === "skipped") return;
-			if (outcome.selected.size > 0) {
-				notify(ctx, "PREFLIGHT: выполняю выбранные действия…", "info");
-			}
-			const actions = await runHandoffActions(
-				ctx,
-				available,
-				outcome.selected,
-			);
-			const report = runPreflight(ctx.cwd, sessionFile, stateFile);
-			const failed = actions.some((action) => action.status === "failed");
-			notify(
-				ctx,
-				formatPreflightResult(report, actions, { symbols, columns }),
-				failed || !report.ready ? "warning" : "info",
-			);
+			await runPreflightFlow(ctx, args.trim() || STATE_FILE);
 		},
 	});
 
@@ -2240,6 +2394,26 @@ export default function contextGuard(pi: ExtensionAPI): void {
 			if (!existsSync(statePath)) {
 				notify(ctx, `HANDOFF не найден: ${statePath}. Сначала обнови state.`, "warning");
 				return;
+			}
+
+			const sessionFile = ctx.sessionManager.getSessionFile() ?? null;
+			let report = runPreflight(ctx.cwd, sessionFile, stateName);
+			if (!report.ready && ctx.ui.askDialog) {
+				let decision = await askHandoffBlockers(ctx, true);
+				if (decision === "preflight") {
+					report = await runPreflightFlow(ctx, stateName);
+					decision = report.ready
+						? "proceed"
+						: await askHandoffBlockers(ctx, false);
+				}
+				if (decision !== "proceed") {
+					notify(
+						ctx,
+						"HANDOFF-NEW отменён: блокеры preflight не закрыты.",
+						"info",
+					);
+					return;
+				}
 			}
 
 			const usage = readUsage(ctx);

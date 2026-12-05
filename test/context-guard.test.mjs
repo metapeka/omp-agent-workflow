@@ -89,6 +89,11 @@ function install(env = {}) {
 	return { handlers, commands, sent };
 }
 
+/** Канонический state: шесть разделов, quality gate молчит. */
+const STATE =
+	"# Передача\n\n## Цель\n\n## Состояние\n\n## Решения\n\n## Файлы\n\n" +
+	"## Проверки\n\n## Дальше\n";
+
 function view(percent, options = {}) {
 	const {
 		mode = "tui",
@@ -1100,6 +1105,113 @@ describe("/handoff-new", () => {
 		}
 	});
 
+	it("asks before switching when preflight has blockers", async () => {
+		const { dir } = preflightRepo({
+			"HANDOFF.md": STATE,
+			"code.ts": "export {};\n",
+		});
+		try {
+			writeFileSync(join(dir, "code.ts"), "export const x = 1;\n");
+			const asked = [];
+			const askDialog = async (questions) => {
+				asked.push(...questions);
+				return {
+					kind: "submit",
+					results: questions.map((question) => ({
+						id: question.id,
+						question: question.question,
+						options: question.options.map((option) => option.label),
+						multi: false,
+						selectedOptions: ["Отмена"],
+					})),
+				};
+			};
+			const { commands } = install();
+			const v = view(40, { cwd: dir, askDialog });
+
+			await command(commands, "handoff-new", v.ctx);
+
+			assert.equal(asked.length, 1);
+			assert.match(asked[0].question, /блокеры/);
+			assert.deepEqual(
+				asked[0].options.map((option) => option.label),
+				["Сначала /handoff-preflight", "Продолжить всё равно", "Отмена"],
+			);
+			assert.equal(v.newSessions.length, 0);
+			assert.match(v.notes.at(-1).text, /HANDOFF-NEW отменён/);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("proceeds past blockers when the human accepts them", async () => {
+		const { dir } = preflightRepo({
+			"HANDOFF.md": STATE,
+			"code.ts": "export {};\n",
+		});
+		try {
+			writeFileSync(join(dir, "code.ts"), "export const x = 1;\n");
+			const askDialog = async (questions) => ({
+				kind: "submit",
+				results: questions.map((question) => ({
+					id: question.id,
+					question: question.question,
+					options: question.options.map((option) => option.label),
+					multi: false,
+					selectedOptions: ["Продолжить всё равно"],
+				})),
+			});
+			const { commands } = install();
+			const v = view(40, { cwd: dir, askDialog });
+
+			await command(commands, "handoff-new", v.ctx);
+
+			assert.equal(v.newSessions.length, 1);
+			assert.equal(v.customMessages[0][0], "handoff");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("runs the preflight quiz first when chosen", async () => {
+		const { dir } = preflightRepo({
+			"HANDOFF.md": STATE,
+			"code.ts": "export {};\n",
+		});
+		try {
+			writeFileSync(join(dir, "code.ts"), "export const x = 1;\n");
+			const decisions = [
+				"Сначала /handoff-preflight",
+				"Пропустить",
+				"Отмена",
+			];
+			let askedCount = 0;
+			const askDialog = async (questions) => ({
+				kind: "submit",
+				results: questions.map((question) => ({
+					id: question.id,
+					question: question.question,
+					options: question.options.map((option) => option.label),
+					multi: false,
+					selectedOptions: [decisions[askedCount++]],
+				})),
+			});
+			const { commands } = install();
+			const v = view(40, { cwd: dir, askDialog });
+
+			await command(commands, "handoff-new", v.ctx);
+
+			assert.ok(
+				v.notes.some((note) => /состояние до действий/.test(note.text)),
+				"preflight table is shown",
+			);
+			assert.equal(v.newSessions.length, 0);
+			assert.match(v.notes.at(-1).text, /HANDOFF-NEW отменён/);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("copies the session JSONL before opening the new session", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "cg-handoff-"));
 		const stateDir = mkdtempSync(join(tmpdir(), "cg-state-"));
@@ -2011,6 +2123,33 @@ describe("supervisor lock", () => {
 });
 
 /** Временный git-репозиторий: все файлы в одном коммите. */
+/** git-репозиторий без коммитов: HEAD ещё не существует. */
+function unbornRepo(files) {
+	const dir = mkdtempSync(join(tmpdir(), "cg-unborn-"));
+	const run = (...args) => {
+		const result = spawnSync(
+			"git",
+			[
+				"-c",
+				"user.name=Test",
+				"-c",
+				"user.email=test@example.com",
+				"-c",
+				"commit.gpgsign=false",
+				...args,
+			],
+			{ cwd: dir, encoding: "utf8" },
+		);
+		assert.equal(result.status, 0, result.stderr);
+		return result.stdout.trim();
+	};
+	run("init", "-q", "-b", "main");
+	for (const [name, content] of Object.entries(files)) {
+		writeFileSync(join(dir, name), content);
+	}
+	return { dir, run };
+}
+
 function preflightRepo(files) {
 	const dir = mkdtempSync(join(tmpdir(), "cg-preflight-"));
 	const run = (...args) => {
@@ -2129,7 +2268,7 @@ describe("preflight output", () => {
 describe("/handoff-preflight", () => {
 	it("passes a clean committed repo", async () => {
 		const { dir } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"index.ts": "export {};\n",
 		});
 		try {
@@ -2188,7 +2327,7 @@ describe("/handoff-preflight", () => {
 
 	it("ignores handoff runtime files in the worktree check", async () => {
 		const { dir } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"index.ts": "export {};\n",
 		});
 		try {
@@ -2212,7 +2351,7 @@ describe("/handoff-preflight", () => {
 
 	it("prints the result without a dialog when no action can be run", async () => {
 		const { dir } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"index.ts": "export {};\n",
 		});
 		try {
@@ -2260,7 +2399,7 @@ describe("/handoff-preflight", () => {
 
 	it("offers commit for a dirty worktree", async () => {
 		const { dir } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"code.ts": "export {};\n",
 		});
 		try {
@@ -2283,7 +2422,7 @@ describe("/handoff-preflight", () => {
 
 	it("runs selected checks", async () => {
 		const { dir } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"package.json": JSON.stringify({
 				scripts: { test: "exit 0", typecheck: "exit 0" },
 			}),
@@ -2304,7 +2443,7 @@ describe("/handoff-preflight", () => {
 
 	it("commits changes with the entered message", async () => {
 		const { dir, run } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"code.ts": "export {};\n",
 		});
 		try {
@@ -2335,7 +2474,7 @@ describe("/handoff-preflight", () => {
 
 	it("uses the placeholder message on an empty commit input", async () => {
 		const { dir, run } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"code.ts": "export {};\n",
 		});
 		try {
@@ -2354,7 +2493,7 @@ describe("/handoff-preflight", () => {
 
 	it("uses a model-drafted commit message", async () => {
 		const { dir, run } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"code.ts": "export {};\n",
 		});
 		try {
@@ -2391,7 +2530,7 @@ describe("/handoff-preflight", () => {
 
 	it("falls back when the draft turn fails", async () => {
 		const { dir, run } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"code.ts": "export {};\n",
 		});
 		try {
@@ -2417,7 +2556,7 @@ describe("/handoff-preflight", () => {
 
 	it("prefills the editor with the drafted message and changed files", async () => {
 		const { dir, run } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"code.ts": "export {};\n",
 		});
 		try {
@@ -2450,7 +2589,7 @@ describe("/handoff-preflight", () => {
 
 	it("commits the message edited in the editor", async () => {
 		const { dir, run } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"code.ts": "export {};\n",
 		});
 		try {
@@ -2473,7 +2612,7 @@ describe("/handoff-preflight", () => {
 
 	it("skips the commit when the editor is cancelled", async () => {
 		const { dir, run } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"code.ts": "export {};\n",
 		});
 		try {
@@ -2495,7 +2634,7 @@ describe("/handoff-preflight", () => {
 
 	it("reports a cancelled commit input as skipped", async () => {
 		const { dir, run } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"code.ts": "export {};\n",
 		});
 		try {
@@ -2539,7 +2678,7 @@ describe("/handoff-preflight", () => {
 		};
 		try {
 			gitAt(mainDir, "init", "-q", "-b", "main");
-			writeFileSync(join(mainDir, "HANDOFF.md"), "# state\n");
+			writeFileSync(join(mainDir, "HANDOFF.md"), STATE);
 			writeFileSync(join(mainDir, "code.ts"), "export {};\n");
 			gitAt(mainDir, "add", "-A");
 			gitAt(mainDir, "commit", "-q", "-m", "init");
@@ -2571,7 +2710,7 @@ describe("/handoff-preflight", () => {
 
 	it("does not commit or merge when selected checks fail", async () => {
 		const { dir, run } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"package.json": JSON.stringify({
 				scripts: { test: "exit 1", typecheck: "exit 0" },
 			}),
@@ -2603,7 +2742,7 @@ describe("/handoff-preflight", () => {
 
 	it("fails checks on broken package.json and skips commit", async () => {
 		const { dir, run } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"package.json": "{not json\n",
 		});
 		try {
@@ -2659,7 +2798,7 @@ describe("/handoff-preflight", () => {
 
 	it("commits when runtime files are gitignored", async () => {
 		const { dir, run } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			".gitignore": ".omp-handoff-*\n",
 			"code.ts": "export {};\n",
 		});
@@ -2715,7 +2854,7 @@ describe("/handoff-preflight", () => {
 
 	it("stops when the action menu is cancelled", async () => {
 		const { dir } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"code.ts": "export {};\n",
 		});
 		try {
@@ -2737,7 +2876,7 @@ describe("/handoff-preflight", () => {
 
 	it("blocks on uncommitted changes", async () => {
 		const { dir } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"code.ts": "export {};\n",
 		});
 		try {
@@ -2802,7 +2941,7 @@ describe("/handoff-preflight", () => {
 
 	it("flags a marker from another session", async () => {
 		const { dir } = preflightRepo({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			".gitignore": ".omp-handoff-request.json\n",
 		});
 		try {
@@ -2952,7 +3091,7 @@ describe("/handoff-preflight", () => {
 
 	it("offers push for unpushed commits and pushes them", async () => {
 		const { dir, run, remote } = preflightRemote({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"index.ts": "export {};\n",
 		});
 		try {
@@ -2983,7 +3122,7 @@ describe("/handoff-preflight", () => {
 
 	it("does not offer push when the upstream is synced", async () => {
 		const { dir, remote } = preflightRemote({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"index.ts": "export {};\n",
 		});
 		try {
@@ -3005,7 +3144,7 @@ describe("/handoff-preflight", () => {
 
 	it("reports a rejected push without forcing", async () => {
 		const { dir, run, remote } = preflightRemote({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"index.ts": "export {};\n",
 		});
 		try {
@@ -3039,7 +3178,7 @@ describe("/handoff-preflight", () => {
 
 	it("skips push when the checks fail", async () => {
 		const { dir, run, remote } = preflightRemote({
-			"HANDOFF.md": "# state\n",
+			"HANDOFF.md": STATE,
 			"package.json": JSON.stringify({ scripts: { test: "exit 1" } }),
 		});
 		try {
@@ -3092,6 +3231,77 @@ describe("/handoff-preflight", () => {
 		} finally {
 			if (path === undefined) delete process.env.PATH;
 			else process.env.PATH = path;
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("creates HANDOFF.md from the state card", async () => {
+		const { dir } = preflightRepo({ "index.ts": "export {};\n" });
+		try {
+			const { commands } = install();
+			const { asked, askDialog } = actionDialog(["state"]);
+			const v = view(40, { cwd: dir, askDialog });
+
+			await command(commands, "handoff-preflight", v.ctx);
+
+			assert.deepEqual(
+				asked[0].map((question) => question.id),
+				["state"],
+			);
+			assert.match(readFileSync(join(dir, "HANDOFF.md"), "utf8"), /## Цель/);
+			assert.match(v.notes.at(-1).text, /✔ state: создан HANDOFF\.md/);
+			assert.match(v.notes.at(-1).text, /PREFLIGHT · итог/);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("creates the first commit in a repository without commits", async () => {
+		const { dir, run } = unbornRepo({ "HANDOFF.md": STATE, "a.txt": "hi\n" });
+		try {
+			const { commands } = install();
+			const { askDialog } = actionDialog(["commit"]);
+			const v = view(40, {
+				cwd: dir,
+				askDialog,
+				input: async () => "init: handoff",
+			});
+
+			await command(commands, "handoff-preflight", v.ctx);
+
+			assert.equal(run("log", "-1", "--format=%s"), "init: handoff");
+			assert.match(v.notes.at(-1).text, /✔ коммит: создан [0-9a-f]+ — init: handoff/);
+			assert.match(v.notes.at(-1).text, /preflight: OK/);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("appends only the missing sections from the state card", async () => {
+		const { dir } = preflightRepo({
+			"HANDOFF.md": "# H\n\n## Цель\n",
+			"index.ts": "export {};\n",
+		});
+		try {
+			const { commands } = install();
+			const { asked, askDialog } = actionDialog(["state"]);
+			const v = view(40, { cwd: dir, askDialog });
+
+			await command(commands, "handoff-preflight", v.ctx);
+
+			assert.deepEqual(
+				asked[0].map((question) => question.id),
+				["state"],
+			);
+			const state = readFileSync(join(dir, "HANDOFF.md"), "utf8");
+			assert.match(state, /## Состояние/);
+			assert.match(state, /## Дальше/);
+			assert.doesNotMatch(state, /## Цель\n\n## Цель/);
+			assert.match(
+				v.notes.at(-1).text,
+				/✔ state: дописаны разделы: состояние, решения, файлы, проверки, дальше/,
+			);
+		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});

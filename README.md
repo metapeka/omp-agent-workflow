@@ -365,7 +365,7 @@ The card is enabled only when a merged, clean, non-current worktree without live
 
 ![preflight](docs/assets/tui-preflight.png)
 
-Blockers are **advisory**: they explain what is missing and offer only actions that are still open. `/handoff-new` does not secretly block on them.
+Blockers are **advisory**, but every finding offers a fix: the action menu now includes the first commit for a repository without commits, the canonical `HANDOFF.md` template when the state file is missing, and an append of only the missing sections. `/handoff-new` shows one confirmation card when blockers remain (run preflight first, proceed anyway, or cancel) instead of switching the session silently. A foreign state template is never edited.
 
 With `omp-cache-monitor` on `PATH` (or `OMP_CACHE_MONITOR_CLI`), the table also shows the handoff border price from `costs --json`: the median cost of cold turns against warm turns, plus a row per model when the session used more than one. No CLI — no extra rows.
 

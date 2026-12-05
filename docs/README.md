@@ -4,7 +4,7 @@
 раз, как устроен OMP, Orca и контракт workflow. Источник истины — код,
 тесты и git; эта вики объясняет, где что лежит и почему сделано именно так.
 
-Версия: `1.0.3` (context guard 0.3 + orchestrator 0.5 + wrap + supervisor
+Версия: `1.0.4` (context guard 0.3 + orchestrator 0.5 + wrap + supervisor
 singleton + additive Orca + Settings + status key + safe cleanup + handoff
 guards + multi-session info + fallback compaction + kill switch + advisory
 `next-session:` + CLI JSON v1 и `doctor` + `execution` + пресеты + метрики
@@ -24,6 +24,11 @@ worktree упавшей задачи и read-only `omp-orchestrate refs`; вос
 `Open work`, `Sharp edges`) и китайский канон; файл по чужому шаблону
 (≥ 6 заголовков при одном узнанном) сворачивается в одну строку с
 `узнано N/6` и каноническими названиями.
+`1.0.4` — preflight закрывает свои находки: карточка первого коммита в
+репозитории без коммитов, создание канонического `HANDOFF.md` и дописывание
+только недостающих разделов (чужой шаблон не трогается), подтверждение
+`/handoff-new` при блокерах, `Сейчас` как раздел state, `omp-yoda
+--version` без supervisor — [release-notes-1.0.4.md](release-notes-1.0.4.md).
 Этап `0.5` — orchestrator и subagent-петля: реализован (этапы A–D); live
 TUI E2E пройден 2026-11-22. См. [orchestrator.md](orchestrator.md).
 `0.5.1` — `/wrap`: guided завершение работы, см. [wrap.md](wrap.md).
